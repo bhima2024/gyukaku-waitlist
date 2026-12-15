@@ -29,6 +29,15 @@ const entrySchema = z.object({
   sortOrder: z.number().int(),
 });
 
+// crypto.randomUUID hanya ada di secure context (https / localhost).
+// Saat prototype dibuka dari HP lewat http://192.168.x.x, pakai fallback.
+function createId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function getLocalDateKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -70,7 +79,7 @@ export function addWaitlistEntry(name: string, whatsapp: string) {
     .reduce((highest, entry) => Math.max(highest, entry.sortOrder), 0) + 1;
 
   const entry: WaitlistEntry = {
-    id: crypto.randomUUID(),
+    id: createId(),
     queueNumber,
     name,
     whatsapp,

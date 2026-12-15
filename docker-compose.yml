@@ -1,0 +1,19 @@
+# Gateway WhatsApp untuk prototipe (go-whatsapp-web-multidevice / GOWA).
+# Jalankan:  docker compose up -d
+# Dashboard + scan QR:  http://localhost:3001  (login pakai WA_BASIC_AUTH di .env)
+services:
+  whatsapp:
+    image: aldinokemal2104/go-whatsapp-web-multidevice:latest
+    container_name: gyukaku-whatsapp
+    command: rest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      APP_BASIC_AUTH: ${WA_BASIC_AUTH:?Isi WA_BASIC_AUTH=user:password di .env}
+      APP_OS: GYU-KAKU Waitlist
+    volumes:
+      - whatsapp-storages:/app/storages
+
+volumes:
+  whatsapp-storages:

@@ -152,9 +152,13 @@ export default function Home() {
                     autoComplete="tel"
                     id="guest-whatsapp"
                     inputMode="tel"
-                    maxLength={24}
-                    onChange={(event) => setWhatsapp(event.target.value)}
-                    placeholder="08xx xxxx xxxx"
+                    maxLength={16}
+                    onChange={(event) => setWhatsapp(
+                      // Hanya angka; tanda + hanya boleh di depan (kode negara).
+                      event.target.value.replace(/[^\d+]/g, "").replace(/(?!^)\+/g, ""),
+                    )}
+                    pattern="\+?[0-9]*"
+                    placeholder="081234567890"
                     required
                     type="tel"
                     value={whatsapp}

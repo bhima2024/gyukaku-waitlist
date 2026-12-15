@@ -1283,6 +1283,16 @@ a {
   font-size: 10px;
 }
 
+.dashboard-notice {
+  margin: 13px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid #cfe6d4;
+  border-radius: 7px;
+  background: #f1faf3;
+  color: #23703a;
+  font-size: 10px;
+}
+
 .dashboard-prototype-note {
   margin: 13px 0 0;
   color: #a19a91;

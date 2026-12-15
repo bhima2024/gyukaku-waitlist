@@ -10,11 +10,13 @@ import {
   CheckCheck,
   Clock3,
   Flame,
+  MessageCircle,
   Phone,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react";
+import { sendCallNotification } from "@/lib/notify";
 import { useWaitlist } from "@/lib/use-waitlist";
 import {
   formatQueueNumber,
@@ -37,6 +39,8 @@ export default function AdminPage() {
   const { entries, ready, error, todayDateKey, todayDateLabel } = useWaitlist();
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [sendingIds, setSendingIds] = useState<string[]>([]);
   const todayEntries = entries.filter((entry) => entry.dateKey === todayDateKey);
   const waitingEntries = todayEntries
     .filter((entry) => entry.status === "waiting")
@@ -71,9 +75,37 @@ export default function AdminPage() {
     }
   }
 
+  async function notifyEntry(entry: WaitlistEntry) {
+    const ticket = formatQueueNumber(entry.queueNumber);
+    setSendingIds((ids) => [...ids, entry.id]);
+    setNotice(null);
+    try {
+      const result = await sendCallNotification(entry);
+      setNotice(result.withImage
+        ? { kind: "ok", text: `Tiket dan notifikasi WhatsApp terkirim ke ${entry.name} (${ticket}).` }
+        : { kind: "ok", text: `Pesan teks terkirim ke ${entry.name} (${ticket}), tapi gambar tiket gagal: ${result.imageError ?? "tanpa alasan"}` });
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Notifikasi gagal dikirim.";
+      setNotice({ kind: "error", text: `WA ke ${entry.name} (${ticket}) gagal: ${reason}` });
+    } finally {
+      setSendingIds((ids) => ids.filter((id) => id !== entry.id));
+    }
+  }
+
+  function callEntry(entry: WaitlistEntry) {
+    setActionError("");
+    try {
+      updateEntryStatus(entry.id, "called");
+    } catch {
+      setActionError("Perubahan antrean gagal disimpan. Muat ulang halaman dan coba lagi.");
+      return;
+    }
+    void notifyEntry(entry);
+  }
+
   function handleCallNext() {
     const nextEntry = waitingEntries[0];
-    if (nextEntry) runQueueAction(() => updateEntryStatus(nextEntry.id, "called"));
+    if (nextEntry) callEntry(nextEntry);
   }
 
   const servedCount = todayEntries.filter((entry) => entry.status === "served").length;
@@ -194,6 +226,14 @@ export default function AdminPage() {
 
             {error && <p className="dashboard-alert" role="alert">{error}</p>}
             {actionError && <p className="dashboard-alert" role="alert">{actionError}</p>}
+            {notice && (
+              <p
+                className={notice.kind === "ok" ? "dashboard-notice" : "dashboard-alert"}
+                role={notice.kind === "ok" ? "status" : "alert"}
+              >
+                {notice.text}
+              </p>
+            )}
             {!ready || !todayDateKey ? (
               <div className="queue-empty"><span className="empty-icon"><Clock3 size={20} /></span><strong>Memuat data antrean...</strong></div>
             ) : visibleEntries.length === 0 ? (
@@ -213,7 +253,10 @@ export default function AdminPage() {
                       <QueueRow
                         entry={entry}
                         key={entry.id}
+                        isSending={sendingIds.includes(entry.id)}
+                        onCall={() => callEntry(entry)}
                         onMove={(direction) => runQueueAction(() => moveWaitlistEntry(entry.id, direction))}
+                        onNotify={() => void notifyEntry(entry)}
                         onStatusChange={(status) => runQueueAction(() => updateEntryStatus(entry.id, status))}
                         waitingEntries={waitingEntries}
                       />
@@ -237,12 +280,18 @@ function ArrowRightIcon() {
 function QueueRow({
   entry,
   waitingEntries,
+  isSending,
+  onCall,
   onMove,
+  onNotify,
   onStatusChange,
 }: {
   entry: WaitlistEntry;
   waitingEntries: WaitlistEntry[];
+  isSending: boolean;
+  onCall: () => void;
   onMove: (direction: -1 | 1) => void;
+  onNotify: () => void;
   onStatusChange: (status: EntryStatus) => void;
 }) {
   const waitingIndex = waitingEntries.findIndex((item) => item.id === entry.id);
@@ -265,12 +314,13 @@ function QueueRow({
             <>
               <button aria-label={`Pindahkan ${formatQueueNumber(entry.queueNumber)} ke atas`} className="icon-action" disabled={waitingIndex === 0} onClick={() => onMove(-1)} title="Geser ke atas" type="button"><ArrowUp size={15} /></button>
               <button aria-label={`Pindahkan ${formatQueueNumber(entry.queueNumber)} ke bawah`} className="icon-action" disabled={waitingIndex === waitingEntries.length - 1} onClick={() => onMove(1)} title="Geser ke bawah" type="button"><ArrowDown size={15} /></button>
-              <button className="row-primary-action" onClick={() => onStatusChange("called")} type="button"><Check size={14} /> Panggil</button>
+              <button className="row-primary-action" onClick={onCall} type="button"><Check size={14} /> Panggil</button>
               <button aria-label={`Batalkan ${formatQueueNumber(entry.queueNumber)}`} className="icon-action icon-action-danger" onClick={() => onStatusChange("cancelled")} title="Batalkan antrean" type="button"><X size={15} /></button>
             </>
           )}
           {entry.status === "called" && (
             <>
+              <button aria-label={`Kirim ulang WhatsApp ke ${entry.name}`} className="icon-action" disabled={isSending} onClick={onNotify} title={isSending ? "Mengirim WhatsApp..." : "Kirim ulang WhatsApp"} type="button"><MessageCircle size={15} /></button>
               <button className="row-primary-action row-finish-action" onClick={() => onStatusChange("served")} type="button"><CheckCheck size={14} /> Selesai</button>
               <button aria-label={`Batalkan ${formatQueueNumber(entry.queueNumber)}`} className="icon-action icon-action-danger" onClick={() => onStatusChange("cancelled")} title="Batalkan antrean" type="button"><X size={15} /></button>
             </>
